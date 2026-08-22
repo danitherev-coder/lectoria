@@ -41,7 +41,7 @@ class RoomPersistenceInstrumentedTest {
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        libraryRepository = RoomLibraryRepository(database.bookDao())
+        libraryRepository = RoomLibraryRepository(database.bookDao(), context)
         progressRepository = RoomReadingProgressRepository(database.readingProgressDao())
     }
 
