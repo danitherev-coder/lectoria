@@ -1,7 +1,9 @@
 package com.danitherev.lectoria.injection
 
 import com.danitherev.lectoria.data.repository.LibraryRepository
+import com.danitherev.lectoria.data.repository.ReadingProgressRepository
 import com.danitherev.lectoria.data.repository.RoomLibraryRepository
+import com.danitherev.lectoria.data.repository.RoomReadingProgressRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -23,4 +25,10 @@ abstract class RepositoryModule {
     abstract fun bindLibraryRepository(
         impl: RoomLibraryRepository,
     ): LibraryRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindReadingProgressRepository(
+        impl: RoomReadingProgressRepository,
+    ): ReadingProgressRepository
 }
