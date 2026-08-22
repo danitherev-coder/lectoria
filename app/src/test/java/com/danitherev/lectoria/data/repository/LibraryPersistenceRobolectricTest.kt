@@ -39,11 +39,12 @@ class LibraryPersistenceRobolectricTest {
 
     @Before
     fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         database = Room.inMemoryDatabaseBuilder(
-            ApplicationProvider.getApplicationContext(),
+            context,
             AppDatabase::class.java,
         ).allowMainThreadQueries().build()
-        repository = RoomLibraryRepository(database.bookDao())
+        repository = RoomLibraryRepository(database.bookDao(), context)
     }
 
     @After

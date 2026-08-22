@@ -35,12 +35,13 @@ class ReadingProgressPersistenceRobolectricTest {
 
     @Before
     fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         database = Room.inMemoryDatabaseBuilder(
-            ApplicationProvider.getApplicationContext(),
+            context,
             AppDatabase::class.java,
         ).allowMainThreadQueries().build()
         progressRepository = RoomReadingProgressRepository(database.readingProgressDao())
-        libraryRepository = RoomLibraryRepository(database.bookDao())
+        libraryRepository = RoomLibraryRepository(database.bookDao(), context)
     }
 
     @After
