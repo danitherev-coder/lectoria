@@ -1,5 +1,6 @@
 package com.danitherev.lectoria.data.repository
 
+import android.net.Uri
 import com.danitherev.lectoria.core.model.Book
 import kotlinx.coroutines.flow.Flow
 
@@ -23,4 +24,7 @@ interface LibraryRepository {
 
     /** Removes a book (and its progress via cascade). Never deletes files. */
     suspend fun deleteBook(bookId: Long)
+
+    /** Imports a book from a SAF URI. Handles permission, format, dedup. */
+    suspend fun importBook(uri: Uri): ImportResult
 }
