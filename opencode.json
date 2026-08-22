@@ -1,0 +1,67 @@
+{
+    "$schema": "https://opencode.ai/config.json",
+  
+    "default_agent": "gentle-orchestrator",
+  
+    "provider": {
+      "tokenrouter": {
+        "name": "TokenRouter",
+        "npm": "@ai-sdk/openai-compatible",
+        "options": {
+          "baseURL": "https://api.tokenrouter.com/v1",
+          "apiKey": "{env:TOKENROUTER_API_KEY}"
+        },
+        "models": {
+          "qwen/qwen3.8-max-free": {
+            "name": "Qwen 3.8 Max Free"
+          }
+        }
+      }
+    },
+  
+    "agent": {
+      "gentle-orchestrator": {
+        "model": "tokenrouter/qwen/qwen3.8-max-free"
+      },
+  
+      "sdd-init": {
+        "model": "tokenrouter/qwen/qwen3.8-max-free"
+      },
+  
+      "sdd-explore": {
+        "model": "tokenrouter/qwen/qwen3.8-max-free"
+      },
+  
+      "sdd-propose": {
+        "model": "tokenrouter/qwen/qwen3.8-max-free"
+      },
+  
+      "sdd-spec": {
+        "model": "tokenrouter/qwen/qwen3.8-max-free"
+      },
+  
+      "sdd-design": {
+        "model": "tokenrouter/qwen/qwen3.8-max-free"
+      },
+  
+      "sdd-tasks": {
+        "model": "tokenrouter/qwen/qwen3.8-max-free"
+      },
+  
+      "sdd-apply": {
+        "model": "tokenrouter/qwen/qwen3.8-max-free"
+      },
+  
+      "sdd-verify": {
+        "model": "tokenrouter/qwen/qwen3.8-max-free"
+      },
+  
+      "sdd-archive": {
+        "model": "tokenrouter/qwen/qwen3.8-max-free"
+      },
+  
+      "sdd-onboard": {
+        "model": "tokenrouter/qwen/qwen3.8-max-free"
+      }
+    }
+  }
