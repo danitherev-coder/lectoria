@@ -7,7 +7,7 @@ import com.danitherev.lectoria.core.model.UriPermissionState
 import com.danitherev.lectoria.data.repository.ImportResult
 import com.danitherev.lectoria.data.repository.LibraryRepository
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -52,9 +52,7 @@ class LibraryViewModelImportTest {
         var capturedResult: ImportResult? = null
         val job = launch {
             viewModel.importResult.collect { result ->
-                if (result != null) {
-                    capturedResult = result
-                }
+                capturedResult = result
             }
         }
 
@@ -78,9 +76,7 @@ class LibraryViewModelImportTest {
         var capturedResult: ImportResult? = null
         val job = launch {
             viewModel.importResult.collect { result ->
-                if (result != null) {
-                    capturedResult = result
-                }
+                capturedResult = result
             }
         }
 
@@ -102,9 +98,7 @@ class LibraryViewModelImportTest {
         var capturedResult: ImportResult? = null
         val job = launch {
             viewModel.importResult.collect { result ->
-                if (result != null) {
-                    capturedResult = result
-                }
+                capturedResult = result
             }
         }
 
@@ -124,9 +118,7 @@ class LibraryViewModelImportTest {
         var capturedResult: ImportResult? = null
         val job = launch {
             viewModel.importResult.collect { result ->
-                if (result != null) {
-                    capturedResult = result
-                }
+                capturedResult = result
             }
         }
 
@@ -135,6 +127,42 @@ class LibraryViewModelImportTest {
         job.cancel()
 
         assertNull(capturedResult) // No emission for null URI (silent abort per R6)
+    }
+
+    @Test
+    fun `replayGuardAfterDuplicateDoesNotReemit`() = runTest {
+        val uri = Uri.parse("content://test/replay.epub")
+        fakeRepo.nextResult = ImportResult.Duplicate
+
+        viewModel = LibraryViewModel(fakeRepo)
+
+        // First: consume the duplicate emission
+        var firstResult: ImportResult? = null
+        var job = launch {
+            viewModel.importResult.collect { result ->
+                firstResult = result
+            }
+        }
+        viewModel.handlePickerResult(uri)
+        advanceUntilIdle()
+        job.cancel()
+
+        assertSame(ImportResult.Duplicate, firstResult)
+
+        // Second: start a new collector AFTER the event was already sent
+        // Since the Flow is a cold receiveAsFlow from a CONFLATED channel,
+        // new collectors should NOT receive the old value (channel has no buffer for replay)
+        var secondResult: ImportResult? = null
+        job = launch {
+            viewModel.importResult.collect { result ->
+                secondResult = result
+            }
+        }
+        // Wait a bit to ensure no emission arrives
+        advanceUntilIdle()
+        job.cancel()
+
+        assertNull(secondResult) // No replay after re-subscription
     }
 
     @Test
@@ -151,7 +179,7 @@ class LibraryViewModelImportTest {
         var nextResult: ImportResult = ImportResult.Error("not set")
         var lastImportedUri: Uri? = null
 
-        override fun observeBooks(): StateFlow<List<Book>> {
+        override fun observeBooks(): Flow<List<Book>> {
             return kotlinx.coroutines.flow.MutableStateFlow(emptyList())
         }
 

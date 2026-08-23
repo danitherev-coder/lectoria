@@ -8,6 +8,7 @@ import com.danitherev.lectoria.data.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
@@ -38,9 +39,15 @@ class LibraryViewModel @Inject constructor(
 
     /** One-shot import result for Snackbar feedback (conflated broadcast). */
     private val _importResult = Channel<ImportResult>(Channel.CONFLATED)
-    val importResult: StateFlow<ImportResult?> = kotlinx.coroutines.flow.flow {
-        for (result in _importResult) emit(result)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
+
+    /** Pure one-shot Flow: each event is consumed exactly once by a single collector.
+     * Does NOT cache or replay values; re-subscription after navigation does not re-emit old results.
+     * Iterator-based flow; hasNext() throws CancellationException when coroutine is cancelled.
+     */
+    val importResult: Flow<ImportResult> = kotlinx.coroutines.flow.flow {
+        val iterator = _importResult.iterator()
+        while (iterator.hasNext()) emit(iterator.next())
+    }
 
     /** Called when user taps the FAB; picker is launched from Screen. */
     fun onAddBookClicked() {

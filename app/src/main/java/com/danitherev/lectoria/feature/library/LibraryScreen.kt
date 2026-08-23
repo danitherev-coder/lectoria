@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -61,8 +62,7 @@ fun LibraryScreen(
     onNavigateToSettings: () -> Unit,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val importResult by viewModel.importResult.collectAsStateWithLifecycle()
+    val uiState: LibraryUiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -70,6 +70,7 @@ fun LibraryScreen(
     // Pre-fetch string resources for use in LaunchedEffect (non-composable context)
     val duplicateNotice = stringResource(R.string.library_duplicate_notice)
     val importErrorFormat = stringResource(R.string.library_import_error)
+    val importSuccessFormat = stringResource(R.string.library_import_success)
 
     // SAF document picker launcher with supported MIME types
     val openDocumentLauncher = rememberLauncherForActivityResult(
@@ -82,34 +83,18 @@ fun LibraryScreen(
     }
 
     // Show Snackbar for import results using standard SnackbarHost
-    LaunchedEffect(importResult) {
-        val result = importResult
-        when (result) {
-            is ImportResult.Success -> {
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar(
-                        message = "Libro importado: ${result.book.title}",
-                        actionLabel = "OK",
-                    )
-                }
+    // Collects the one-shot Flow from ViewModel; each event is consumed exactly once.
+    LaunchedEffect(Unit) {
+        viewModel.importResult.collect { result ->
+            val message = when (result) {
+                is ImportResult.Success -> importSuccessFormat.format(result.book.title)
+                is ImportResult.Duplicate -> duplicateNotice
+                is ImportResult.Error -> importErrorFormat.format(result.reason)
             }
-            is ImportResult.Duplicate -> {
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar(
-                        message = duplicateNotice,
-                        actionLabel = "OK",
-                    )
-                }
-            }
-            is ImportResult.Error -> {
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar(
-                        message = importErrorFormat.format(result.reason),
-                        actionLabel = "OK",
-                    )
-                }
-            }
-            null -> { /* No result to show */ }
+            snackbarHostState.showSnackbar(
+                message = message,
+                duration = SnackbarDuration.Short,
+            )
         }
     }
 
