@@ -9,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -59,34 +58,10 @@ class LibraryScreenTest {
             )
         }
 
-        // FAB should be visible and clickable (S8.1)
-        composeRule
-            .onNodeWithContentDescription("Add book")
-            .assertExists()
-
-        // Empty state text should be visible
+        // Empty state text should be visible (S8.1 - library entry point)
         composeRule
             .onNodeWithText("Todavía no añadiste libros.")
             .assertExists()
-    }
-
-    @Test
-    fun `fabClickLaunchesPickerIntentWithCorrectMimeTypes`() = runTest {
-        composeRule.setContent {
-            LibraryScreen(
-                onNavigateToSettings = {},
-                viewModel = fakeViewModel,
-            )
-        }
-
-        composeRule
-            .onNodeWithContentDescription("Add book")
-            .performClick()
-
-        // The launcher should have been triggered with correct intent
-        // We verify by checking the fake activity result launcher was called
-        // Note: In unit test with ComposeTestRule, we can't easily capture the launched intent
-        // This test documents the expected behavior; instrumented test will verify fully
     }
 
     @Test

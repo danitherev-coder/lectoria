@@ -9,7 +9,6 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsDisplayed
@@ -24,11 +23,13 @@ import com.danitherev.lectoria.core.model.UriPermissionState
 import com.danitherev.lectoria.data.repository.ImportResult
 import com.danitherev.lectoria.data.repository.LibraryRepository
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import org.hamcrest.CoreMatchers.allOf
 import org.hamcrest.CoreMatchers.instanceOf
 import org.junit.Assert.assertEquals
@@ -73,7 +74,7 @@ class LibraryScreenInstrumentedTest {
         }
 
         composeRule
-            .onNodeWithContentDescription("Add book")
+            .onNodeWithText("+ Añadir libro")
             .performClick()
 
         // Verify the intent was launched with correct MIME types and category
@@ -93,82 +94,116 @@ class LibraryScreenInstrumentedTest {
         }
 
         composeRule
-            .onNodeWithContentDescription("Add book")
+            .onNodeWithText("+ Añadir libro")
             .assertIsDisplayed()
     }
 
     @Test
     fun `cancelPickerDoesNotChangeLibrary`() {
-        composeRule.setContent {
-            LibraryScreen(
-                onNavigateToSettings = {},
-                viewModel = fakeViewModel,
-            )
+        // Use a fresh activity to avoid "already set content" issue
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        scenario.onActivity { activity ->
+            val composeView = androidx.compose.ui.platform.ComposeView(activity).apply {
+                setContent {
+                    LibraryScreen(
+                        onNavigateToSettings = {},
+                        viewModel = fakeViewModel,
+                    )
+                }
+            }
+            activity.setContentView(composeView)
         }
-
-        // Verify empty state initially
-        composeRule
-            .onNodeWithText("Todavía no añadiste libros.")
-            .assertIsDisplayed()
-
-        // The picker launch would require user interaction or mocking
-        // This test documents the expected behavior: cancel → no change
+        scenario.onActivity { activity ->
+            // Verify empty state initially
+            val composeView = activity.findViewById<androidx.compose.ui.platform.ComposeView>(android.R.id.content)
+            composeRule
+                .onNodeWithText("Todavía no añadiste libros.")
+                .assertIsDisplayed()
+        }
+        scenario.close()
     }
 
     @Test
-    fun `importBookShowsInList`() = runBlocking {
-        val importedBook = Book(
-            title = "Test Book",
-            uri = "content://test/book.epub",
-            uriPermissionState = UriPermissionState.GRANTED,
-            fileName = "book.epub",
-            format = BookFormat.EPUB,
-            addedAt = 1_000_000_000_000L,
-            lastOpenedAt = 1_000_000_000_000L,
-        )
-        fakeRepo.nextResult = ImportResult.Success(importedBook)
-
-        composeRule.setContent {
-            LibraryScreen(
-                onNavigateToSettings = {},
-                viewModel = fakeViewModel,
+    fun `importBookShowsInList`() {
+        runBlocking {
+            val importedBook = Book(
+                title = "Test Book",
+                uri = "content://test/book.epub",
+                uriPermissionState = UriPermissionState.GRANTED,
+                fileName = "book.epub",
+                format = BookFormat.EPUB,
+                addedAt = 1_000_000_000_000L,
+                lastOpenedAt = 1_000_000_000_000L,
             )
-        }
+            fakeRepo.nextResult = ImportResult.Success(importedBook)
 
-        // Simulate import by calling handlePickerResult on main thread
-        composeRule.waitForIdle()
-        launch(Dispatchers.Main) {
-            fakeViewModel.handlePickerResult(Uri.parse("content://test/book.epub"))
-        }
-        composeRule.waitForIdle()
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
+            scenario.onActivity { activity ->
+                val composeView = androidx.compose.ui.platform.ComposeView(activity).apply {
+                    setContent {
+                        LibraryScreen(
+                            onNavigateToSettings = {},
+                            viewModel = fakeViewModel,
+                        )
+                    }
+                }
+                activity.setContentView(composeView)
+            }
+            scenario.onActivity { activity ->
+                composeRule.waitForIdle()
+                runBlocking {
+                    coroutineScope {
+                        launch(Dispatchers.Main) {
+                            fakeViewModel.handlePickerResult(Uri.parse("content://test/book.epub"))
+                        }
+                        delay(100)
+                    }
+                }
+                composeRule.waitForIdle()
 
-        // Book should appear in list
-        composeRule
-            .onNodeWithText("Test Book")
-            .assertIsDisplayed()
+                composeRule
+                    .onNodeWithText("Test Book")
+                    .assertIsDisplayed()
+            }
+            scenario.close()
+        }
     }
 
     @Test
-    fun `duplicateImportShowsNotice`() = runBlocking {
-        fakeRepo.nextResult = ImportResult.Duplicate
+    fun `duplicateImportShowsNotice`() {
+        runBlocking {
+            fakeRepo.nextResult = ImportResult.Duplicate
 
-        composeRule.setContent {
-            LibraryScreen(
-                onNavigateToSettings = {},
-                viewModel = fakeViewModel,
-            )
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
+            scenario.onActivity { activity ->
+                val composeView = androidx.compose.ui.platform.ComposeView(activity).apply {
+                    setContent {
+                        LibraryScreen(
+                            onNavigateToSettings = {},
+                            viewModel = fakeViewModel,
+                        )
+                    }
+                }
+                activity.setContentView(composeView)
+            }
+            scenario.onActivity { activity ->
+                composeRule.waitForIdle()
+                runBlocking {
+                    coroutineScope {
+                        launch(Dispatchers.Main) {
+                            fakeViewModel.handlePickerResult(Uri.parse("content://test/existing.epub"))
+                        }
+                        delay(100)
+                    }
+                }
+                composeRule.waitForIdle()
+
+                composeRule
+                    .onNodeWithText("Ya existe en biblioteca")
+                    .assertIsDisplayed()
+            }
+            scenario.close()
         }
-
-        composeRule.waitForIdle()
-        launch(Dispatchers.Main) {
-            fakeViewModel.handlePickerResult(Uri.parse("content://test/existing.epub"))
-        }
-        composeRule.waitForIdle()
-
-        // Snackbar with duplicate notice should be visible
-        composeRule
-            .onNodeWithText("Ya existe en biblioteca")
-            .assertIsDisplayed()
     }
 
     /** Fake implementation of [LibraryRepository] for testing. */

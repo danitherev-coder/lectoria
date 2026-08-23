@@ -16,7 +16,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -126,13 +126,14 @@ fun LibraryScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = { openDocumentLauncher.launch(arrayOf(
                     "application/pdf",
                     "application/epub+zip",
                     "text/plain"
                 )) },
-                content = { Icon(Icons.Filled.Add, contentDescription = "Add book") },
+                icon = { Icon(Icons.Filled.Add, contentDescription = "") },
+                text = { Text(text = stringResource(R.string.add_book_label)) },
             )
         },
     ) { innerPadding ->
