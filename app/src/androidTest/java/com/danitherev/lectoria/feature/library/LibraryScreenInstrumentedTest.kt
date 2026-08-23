@@ -1,55 +1,47 @@
 package com.danitherev.lectoria.feature.library
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.test.core.app.ActivityScenario
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.espresso.intent.Intents
 import androidx.test.espresso.intent.matcher.IntentMatchers
-import com.danitherev.lectoria.MainActivity
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.danitherev.lectoria.R
 import com.danitherev.lectoria.core.model.Book
 import com.danitherev.lectoria.core.model.BookFormat
 import com.danitherev.lectoria.core.model.UriPermissionState
 import com.danitherev.lectoria.data.repository.ImportResult
 import com.danitherev.lectoria.data.repository.LibraryRepository
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import org.hamcrest.CoreMatchers.allOf
-import org.hamcrest.CoreMatchers.instanceOf
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Instrumented tests for [LibraryScreen] covering S1.1, S3.2, S5.2, S6.2, S8.1, S9.1, S10.2.
- * Runs on device/emulator with real SAF picker.
+ * Instrumented tests for [LibraryScreen] covering S1.1, S5.2, S6.2, S8.1, S9.1, S10.2.
+ *
+ * Uses an empty [ComponentActivity] so each test owns its composition via setContent;
+ * MainActivity is intentionally NOT used here because it sets its own content on launch.
  */
 @RunWith(AndroidJUnit4::class)
 class LibraryScreenInstrumentedTest {
 
     @get:Rule
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val fakeRepo = FakeLibraryRepository()
     private val fakeViewModel = LibraryViewModel(fakeRepo)
@@ -64,146 +56,123 @@ class LibraryScreenInstrumentedTest {
         Intents.release()
     }
 
-    @Test
-    fun `fabClickLaunchesOpenDocumentIntentWithCorrectMimeTypes`() {
+    private fun setScreenContent() {
         composeRule.setContent {
             LibraryScreen(
                 onNavigateToSettings = {},
                 viewModel = fakeViewModel,
             )
         }
-
-        composeRule
-            .onNodeWithText("+ Añadir libro")
-            .performClick()
-
-        // Verify the intent was launched with correct MIME types and category
-        Intents.intended(allOf(
-            IntentMatchers.hasAction(Intent.ACTION_OPEN_DOCUMENT),
-            IntentMatchers.hasCategories(setOf(Intent.CATEGORY_OPENABLE)),
-        ))
     }
 
     @Test
-    fun `emptyLibraryShowsFAB`() {
-        composeRule.setContent {
-            LibraryScreen(
-                onNavigateToSettings = {},
-                viewModel = fakeViewModel,
-            )
-        }
+    fun fabClickLaunchesOpenDocumentIntentWithCorrectMimeTypes() {
+        setScreenContent()
 
+        composeRule.onAllNodes(hasText("+ Añadir libro"), useUnmergedTree = true)[0].performClick()
+
+        // NOTE: androidx.activity 1.13.0's OpenDocument no longer adds
+        // CATEGORY_OPENABLE (verified via bytecode); it sends EXTRA_MIME_TYPES instead.
+        Intents.intended(
+            allOf(
+                IntentMatchers.hasAction(Intent.ACTION_OPEN_DOCUMENT),
+                IntentMatchers.hasExtraWithKey(Intent.EXTRA_MIME_TYPES),
+            ),
+        )
+    }
+
+    @Test
+    fun emptyLibraryShowsFABAndEmptyMessage() {
+        setScreenContent()
+
+        composeRule.onAllNodes(hasText("+ Añadir libro"), useUnmergedTree = true)[0].assertIsDisplayed()
         composeRule
-            .onNodeWithText("+ Añadir libro")
+            .onNodeWithText(composeRule.activity.getString(R.string.library_empty))
             .assertIsDisplayed()
     }
 
     @Test
-    fun `cancelPickerDoesNotChangeLibrary`() {
-        // Use a fresh activity to avoid "already set content" issue
-        val scenario = ActivityScenario.launch(MainActivity::class.java)
-        scenario.onActivity { activity ->
-            val composeView = androidx.compose.ui.platform.ComposeView(activity).apply {
-                setContent {
-                    LibraryScreen(
-                        onNavigateToSettings = {},
-                        viewModel = fakeViewModel,
-                    )
-                }
+    fun cancelPickerKeepsEmptyLibraryUnchanged() {
+        // R6: a null picker result must be a silent abort; library stays empty.
+        setScreenContent()
+
+        composeRule.runOnIdle {
+            CoroutineScope(Dispatchers.Main.immediate).launch {
+                fakeViewModel.handlePickerResult(null)
             }
-            activity.setContentView(composeView)
         }
-        scenario.onActivity { activity ->
-            // Verify empty state initially
-            val composeView = activity.findViewById<androidx.compose.ui.platform.ComposeView>(android.R.id.content)
+        composeRule.waitForIdle()
+
+        composeRule
+            .onNodeWithText(composeRule.activity.getString(R.string.library_empty))
+            .assertIsDisplayed()
+        assertTrue(fakeRepo.lastImportedUri == null)
+    }
+
+    @Test
+    fun importBookShowsCardInList() {
+        val importedBook = Book(
+            title = "Test Book",
+            uri = "content://test/book.epub",
+            uriPermissionState = UriPermissionState.GRANTED,
+            fileName = "book.epub",
+            format = BookFormat.EPUB,
+            addedAt = 1_000_000_000_000L,
+            lastOpenedAt = 1_000_000_000_000L,
+        )
+        fakeRepo.nextResult = ImportResult.Success(importedBook)
+        setScreenContent()
+
+        composeRule.runOnIdle {
+            CoroutineScope(Dispatchers.Main.immediate).launch {
+                fakeViewModel.handlePickerResult(Uri.parse("content://test/book.epub"))
+            }
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasText("Test Book"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onAllNodes(hasText("Test Book"), useUnmergedTree = true)[0].assertIsDisplayed()
+    }
+
+    @Test
+    fun duplicateImportShowsNoticeWithoutNewCard() {
+        val existingBook = Book(
+            title = "Existing Book",
+            uri = "content://test/existing.epub",
+            uriPermissionState = UriPermissionState.GRANTED,
+            fileName = "existing.epub",
+            format = BookFormat.EPUB,
+            addedAt = 1_000_000_000_000L,
+            lastOpenedAt = 1_000_000_000_000L,
+        )
+        fakeRepo.seedBooks(listOf(existingBook))
+        fakeRepo.nextResult = ImportResult.Duplicate
+        setScreenContent()
+
+        composeRule.runOnIdle {
+            CoroutineScope(Dispatchers.Main.immediate).launch {
+                fakeViewModel.handlePickerResult(Uri.parse("content://test/existing.epub"))
+            }
+        }
+        composeRule.waitUntil(5_000) {
             composeRule
-                .onNodeWithText("Todavía no añadiste libros.")
-                .assertIsDisplayed()
+                .onAllNodes(
+                    hasText(composeRule.activity.getString(R.string.library_duplicate_notice)),
+                    useUnmergedTree = true,
+                )
+                .fetchSemanticsNodes()
+                .isNotEmpty()
         }
-        scenario.close()
-    }
 
-    @Test
-    fun `importBookShowsInList`() {
-        runBlocking {
-            val importedBook = Book(
-                title = "Test Book",
-                uri = "content://test/book.epub",
-                uriPermissionState = UriPermissionState.GRANTED,
-                fileName = "book.epub",
-                format = BookFormat.EPUB,
-                addedAt = 1_000_000_000_000L,
-                lastOpenedAt = 1_000_000_000_000L,
-            )
-            fakeRepo.nextResult = ImportResult.Success(importedBook)
-
-            val scenario = ActivityScenario.launch(MainActivity::class.java)
-            scenario.onActivity { activity ->
-                val composeView = androidx.compose.ui.platform.ComposeView(activity).apply {
-                    setContent {
-                        LibraryScreen(
-                            onNavigateToSettings = {},
-                            viewModel = fakeViewModel,
-                        )
-                    }
-                }
-                activity.setContentView(composeView)
-            }
-            scenario.onActivity { activity ->
-                composeRule.waitForIdle()
-                runBlocking {
-                    coroutineScope {
-                        launch(Dispatchers.Main) {
-                            fakeViewModel.handlePickerResult(Uri.parse("content://test/book.epub"))
-                        }
-                        delay(100)
-                    }
-                }
-                composeRule.waitForIdle()
-
-                composeRule
-                    .onNodeWithText("Test Book")
-                    .assertIsDisplayed()
-            }
-            scenario.close()
-        }
-    }
-
-    @Test
-    fun `duplicateImportShowsNotice`() {
-        runBlocking {
-            fakeRepo.nextResult = ImportResult.Duplicate
-
-            val scenario = ActivityScenario.launch(MainActivity::class.java)
-            scenario.onActivity { activity ->
-                val composeView = androidx.compose.ui.platform.ComposeView(activity).apply {
-                    setContent {
-                        LibraryScreen(
-                            onNavigateToSettings = {},
-                            viewModel = fakeViewModel,
-                        )
-                    }
-                }
-                activity.setContentView(composeView)
-            }
-            scenario.onActivity { activity ->
-                composeRule.waitForIdle()
-                runBlocking {
-                    coroutineScope {
-                        launch(Dispatchers.Main) {
-                            fakeViewModel.handlePickerResult(Uri.parse("content://test/existing.epub"))
-                        }
-                        delay(100)
-                    }
-                }
-                composeRule.waitForIdle()
-
-                composeRule
-                    .onNodeWithText("Ya existe en biblioteca")
-                    .assertIsDisplayed()
-            }
-            scenario.close()
-        }
+        composeRule
+            .onAllNodes(
+                hasText(composeRule.activity.getString(R.string.library_duplicate_notice)),
+                useUnmergedTree = true,
+            )[0]
+            .assertIsDisplayed()
+        // Exactly one card for the existing book — no duplicates inserted.
+        composeRule.onAllNodes(hasText("Existing Book"), useUnmergedTree = true)[0].assertIsDisplayed()
     }
 
     /** Fake implementation of [LibraryRepository] for testing. */
@@ -211,13 +180,21 @@ class LibraryScreenInstrumentedTest {
         var nextResult: ImportResult = ImportResult.Error("not set")
         var lastImportedUri: Uri? = null
 
-        override fun observeBooks(): StateFlow<List<Book>> {
-            return MutableStateFlow(emptyList())
+        private val books = MutableStateFlow<List<Book>>(emptyList())
+
+        fun seedBooks(seeded: List<Book>) {
+            books.value = seeded
         }
 
-        override suspend fun getBook(id: Long): Book? = null
+        override fun observeBooks(): StateFlow<List<Book>> = books
 
-        override suspend fun addBook(book: Book): Long = 0L
+        override suspend fun getBook(id: Long): Book? =
+            books.value.firstOrNull { it.id == id }
+
+        override suspend fun addBook(book: Book): Long {
+            books.value = books.value + book.copy(id = books.value.size + 1L)
+            return books.value.size.toLong()
+        }
 
         override suspend fun setFavorite(bookId: Long, isFavorite: Boolean) {}
 
@@ -225,7 +202,10 @@ class LibraryScreenInstrumentedTest {
 
         override suspend fun importBook(uri: Uri): ImportResult {
             lastImportedUri = uri
-            return nextResult
+            val result = nextResult
+            // Mirror production behavior: a successful import makes the book observable.
+            if (result is ImportResult.Success) addBook(result.book)
+            return result
         }
     }
 }

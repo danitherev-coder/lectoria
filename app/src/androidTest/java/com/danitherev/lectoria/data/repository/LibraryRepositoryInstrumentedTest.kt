@@ -42,10 +42,11 @@ class LibraryRepositoryInstrumentedTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.databaseBuilder(
+        // In-memory DB: each test instance starts isolated (persistent "test-db"
+        // leaked rows across methods and turned repeated imports into duplicates).
+        database = Room.inMemoryDatabaseBuilder(
             context,
             AppDatabase::class.java,
-            "test-db"
         ).allowMainThreadQueries().build()
         repository = RoomLibraryRepository(database.bookDao(), context)
 
@@ -71,7 +72,8 @@ class LibraryRepositoryInstrumentedTest {
     }
 
     @Test
-    fun `importBookWithFileProviderUriPersistsPermissionState`() = runTest {
+    fun `importBookWithFileProviderUriPersistsPermissionState`() {
+        runTest {
         // FileProvider URIs will NOT grant persistable permissions (SecurityException)
         // PermissionPersister returns NOT_GRANTED - this is expected production behavior per R3
         val result = repository.importBook(testPdfUri)
@@ -87,10 +89,12 @@ class LibraryRepositoryInstrumentedTest {
         val persistedUris = context.contentResolver.persistedUriPermissions
         val hasPersisted = persistedUris.any { it.uri.toString() == testPdfUri.toString() }
         assertTrue("FileProvider URI should not be in persistedUriPermissions", !hasPersisted)
+        }
     }
 
     @Test
-    fun `importBookSavesCorrectMetadataWithFileProviderUri`() = runTest {
+    fun `importBookSavesCorrectMetadataWithFileProviderUri`() {
+        runTest {
         val result = repository.importBook(testPdfUri)
 
         assertTrue(result is ImportResult.Success)
@@ -104,10 +108,12 @@ class LibraryRepositoryInstrumentedTest {
         assertTrue(book.addedAt > 0)
         assertEquals(book.addedAt, book.lastOpenedAt)
         assertTrue(book.id > 0)
+        }
     }
 
     @Test
-    fun `importBookEpubViaExtensionSniffing`() = runTest {
+    fun `importBookEpubViaExtensionSniffing`() {
+        runTest {
         val result = repository.importBook(testEpubUri)
 
         assertTrue(result is ImportResult.Success)
@@ -115,10 +121,12 @@ class LibraryRepositoryInstrumentedTest {
 
         assertEquals(BookFormat.EPUB, book.format)
         assertEquals(testEpubUri.toString(), book.uri)
+        }
     }
 
     @Test
-    fun `importBookTxtViaExtensionSniffing`() = runTest {
+    fun `importBookTxtViaExtensionSniffing`() {
+        runTest {
         val result = repository.importBook(testTxtUri)
 
         assertTrue(result is ImportResult.Success)
@@ -126,10 +134,12 @@ class LibraryRepositoryInstrumentedTest {
 
         assertEquals(BookFormat.TXT, book.format)
         assertEquals(testTxtUri.toString(), book.uri)
+        }
     }
 
     @Test
-    fun `coldStartReFetchesSameBook`() = runTest {
+    fun `coldStartReFetchesSameBook`() {
+        runTest {
         val result = repository.importBook(testPdfUri)
         assertTrue(result is ImportResult.Success)
         val book = (result as ImportResult.Success).book
@@ -141,5 +151,6 @@ class LibraryRepositoryInstrumentedTest {
         assertEquals(book.uri, fetched.uri)
         assertEquals(book.format, fetched.format)
         assertEquals(book.title, fetched.title)
+        }
     }
 }
