@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -21,17 +23,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -42,6 +42,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.danitherev.lectoria.R
 import com.danitherev.lectoria.data.repository.ImportResult
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Library destination: shows the books exposed by the ViewModel, or the
@@ -78,32 +81,35 @@ fun LibraryScreen(
         }
     }
 
-    // Snackbar data for manual display
-    val snackbarData = remember { mutableStateOf<SnackbarData?>(null) }
-
-    // Show Snackbar for import results
+    // Show Snackbar for import results using standard SnackbarHost
     LaunchedEffect(importResult) {
         val result = importResult
         when (result) {
             is ImportResult.Success -> {
-                snackbarData.value = SnackbarData(
-                    message = "Book imported: ${result.book.title}",
-                    actionLabel = "OK"
-                )
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(
+                        message = "Libro importado: ${result.book.title}",
+                        actionLabel = "OK",
+                    )
+                }
             }
             is ImportResult.Duplicate -> {
-                snackbarData.value = SnackbarData(
-                    message = duplicateNotice,
-                    actionLabel = "OK"
-                )
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(
+                        message = duplicateNotice,
+                        actionLabel = "OK",
+                    )
+                }
             }
             is ImportResult.Error -> {
-                snackbarData.value = SnackbarData(
-                    message = importErrorFormat.format(result.reason),
-                    actionLabel = "OK"
-                )
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(
+                        message = importErrorFormat.format(result.reason),
+                        actionLabel = "OK",
+                    )
+                }
             }
-            null -> { snackbarData.value = null }
+            null -> { /* No result to show */ }
         }
     }
 
@@ -151,41 +157,43 @@ fun LibraryScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
+                    contentPadding = innerPadding,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
                 ) {
                     items(uiState.books) { book ->
-                        Text(
-                            text = book.title,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            )
+                        ) {
+                            androidx.compose.foundation.layout.Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp)
+                            ) {
+                                Text(
+                                    text = book.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(top = 4.dp))
+                                Text(
+                                    text = buildSecondaryLine(book),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
-                }
-            }
-
-            // Snackbar overlay
-            snackbarData.value?.let { data ->
-                Snackbar(
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    action = {
-                        androidx.compose.material3.Text(
-                            text = data.actionLabel,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { snackbarData.value = null }
-                                .padding(16.dp),
-                        )
-                    },
-                ) {
-                    Text(text = data.message)
                 }
             }
         }
     }
 }
 
-data class SnackbarData(
-    val message: String,
-    val actionLabel: String
-)
+private fun buildSecondaryLine(book: com.danitherev.lectoria.core.model.Book): String {
+    val formatName = book.format.name
+    val shortDate = SimpleDateFormat.getDateInstance(SimpleDateFormat.SHORT, Locale.getDefault())
+        .format(Date(book.addedAt))
+    return "$formatName · $shortDate"
+}
