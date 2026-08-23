@@ -1,12 +1,16 @@
 package com.danitherev.lectoria.feature.library
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.danitherev.lectoria.data.repository.ImportResult
 import com.danitherev.lectoria.data.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -20,7 +24,7 @@ import kotlinx.coroutines.flow.stateIn
  */
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
-    repository: LibraryRepository,
+    private val repository: LibraryRepository,
 ) : ViewModel() {
 
     /** Immutable state stream the Library screen collects. */
@@ -31,6 +35,26 @@ class LibraryViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = LibraryUiState(),
         )
+
+    /** One-shot import result for Snackbar feedback (conflated broadcast). */
+    private val _importResult = Channel<ImportResult>(Channel.CONFLATED)
+    val importResult: StateFlow<ImportResult?> = kotlinx.coroutines.flow.flow {
+        for (result in _importResult) emit(result)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
+
+    /** Called when user taps the FAB; picker is launched from Screen. */
+    fun onAddBookClicked() {
+        // No-op: picker launched from LibraryScreen via rememberLauncherForActivityResult
+    }
+
+    /** Handles the picker result from the Screen. Silent abort on null (cancel). */
+    suspend fun handlePickerResult(uri: Uri?) {
+        if (uri != null) {
+            val result = repository.importBook(uri)
+            _importResult.trySend(result)
+        }
+        // null uri (cancel) → silent abort per R6
+    }
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L

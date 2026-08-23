@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test-only manifest, intentionally EMPTY of components.
+     Do NOT declare content providers here: the test APK's classpath does not
+     contain app libraries (e.g. androidx.core's FileProvider), so a provider
+     entry crashes the test process at startup with ClassNotFoundException
+     during installContentProviders.
+     The FileProvider used by tests lives in src/debug/AndroidManifest.xml
+     (authority "${applicationId}.test.fileprovider") inside the app under test,
+     where the class actually exists. -->
+<manifest />

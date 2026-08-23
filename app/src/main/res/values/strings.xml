@@ -3,4 +3,7 @@
     <string name="library_title">Biblioteca</string>
     <string name="settings_title">Ajustes</string>
     <string name="library_empty">Todavía no añadiste libros.</string>
+    <string name="library_duplicate_notice">Ya existe en biblioteca</string>
+    <string name="library_import_error">Error al importar: %1$s</string>
+    <string name="add_book_label">+ Añadir libro</string>
 </resources>

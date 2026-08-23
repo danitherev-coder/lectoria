@@ -27,4 +27,7 @@ interface BookDao {
 
     @Query("DELETE FROM books WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("SELECT * FROM books WHERE uri = :uri LIMIT 1")
+    suspend fun findByUri(uri: String): BookEntity?
 }
